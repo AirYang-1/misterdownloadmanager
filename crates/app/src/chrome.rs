@@ -171,29 +171,34 @@ const MENUS: [(&str, f32, f32, f32); 5] = [
     ("&Help", 186.0, 39.0, 193.0),
 ];
 
+/// Label, leading offset, item width, and leading text offset.
+pub type MenuTitle = (&'static str, f32, f32, f32);
+
 /// The menu bar in the interface language: English keeps the measured rects; a translation is
 /// laid out by the same rule (Win32's: text at item.x + 7, width = text + 14) from the translated label's width: GDI's, or the
 /// width it is drawn at when wider (a script drawn in a fallback font, such as Japanese).
-pub fn menus(p: &egui::Painter) -> Vec<(&'static str, f32, f32, f32)> {
+pub fn menus(p: &egui::Painter, workspace: bool) -> Vec<MenuTitle> {
     let table = &MENUS;
     let translated: Vec<&'static str> = table
         .iter()
         .map(|(l, ..)| crate::i18n::tc("menubar", l))
         .collect();
-    if translated
-        .iter()
-        .zip(table.iter())
-        .all(|(t, (l, ..))| t == l)
+    if !workspace
+        && translated
+            .iter()
+            .zip(table.iter())
+            .all(|(t, (l, ..))| t == l)
     {
         return table.to_vec();
     }
-    let (pad, inset) = (14.0, 7.0);
+    let pad = if workspace { 20.0 } else { 14.0 };
     let mut x = 0.0;
     translated
         .into_iter()
         .map(|label| {
-            let w = menu_width(p, &plain(label).0) + pad;
-            let item = (label, x, w, x + inset);
+            let text = menu_width(p, &plain(label).0);
+            let w = (text + pad).max(if workspace { 50.0 } else { 0.0 });
+            let item = (label, x, w, x + (w - text) * 0.5);
             x += w;
             item
         })
@@ -203,69 +208,92 @@ pub fn menus(p: &egui::Painter) -> Vec<(&'static str, f32, f32, f32)> {
 /// Paint the menu bar; returns what happened to its titles this frame, for [`menubar_next`]: a
 /// title clicked (or opened and shut by a screen reader), or the pointer over one (which only
 /// moves to it from another open menu).
-pub fn menu_bar(ui: &mut Ui, o: Pos2, width: f32, open: Option<usize>) -> Option<MenuBarEvent> {
+pub fn menu_bar(
+    ui: &mut Ui,
+    area: Rect,
+    titles: &[MenuTitle],
+    inline: bool,
+    open: Option<usize>,
+) -> Option<MenuBarEvent> {
     let p = ui.painter().clone();
-    fill(
-        &p,
-        o.x,
-        o.y,
-        o.x + width - 1.0,
-        o.y + MENU_H - 2.0,
-        MENUBAR_BG(),
-    );
-    // The bar's last row (light: #f2f2f2; dark: the bar's own).
-    fill(
-        &p,
-        o.x,
-        o.y + MENU_H - 2.0,
-        o.x + width - 1.0,
-        o.y + MENU_H - 2.0,
-        MENUBAR_BOTTOM(),
-    );
-    fill(
-        &p,
-        o.x,
-        o.y + MENU_H - 1.0,
-        o.x + width - 1.0,
-        o.y + MENU_H - 1.0,
-        MENUBAR_LINE(),
-    );
+    let o = area.min;
+    if !inline {
+        fill(
+            &p,
+            o.x,
+            o.y,
+            area.right() - 1.0,
+            area.bottom() - 2.0,
+            MENUBAR_BG(),
+        );
+        fill(
+            &p,
+            o.x,
+            area.bottom() - 2.0,
+            area.right() - 1.0,
+            area.bottom() - 2.0,
+            MENUBAR_BOTTOM(),
+        );
+        fill(
+            &p,
+            o.x,
+            area.bottom() - 1.0,
+            area.right() - 1.0,
+            area.bottom() - 1.0,
+            MENUBAR_LINE(),
+        );
+    }
+    let baseline = area.center().y + 3.0;
+    let colors = crate::theme::colors();
+    let ink = if inline { colors.caption_text } else { TEXT() };
     let mut hit = None;
     // For screen readers and UI Automation (#113): a menu bar whose titles are menu items that
     // open their menus (Click, as with the mouse).
     let bar = ui.interact(
-        winui::rect(Rect::from_min_size(o, vec2(width, MENU_H))),
+        winui::rect(area),
         egui::Id::unique("menubar-node"),
         egui::Sense::hover(),
     );
     winui::expose(&bar, egui::Role::MenuBar, "", true, None);
     let titles_ui = ui.new_child(egui::UiBuilder::new().accessibility_parent(bar.id));
     let released = ui.input(|x| x.pointer.any_released());
-    for (i, (label, x, w, tx)) in menus(&p).iter().enumerate() {
+    for (i, (label, _, _, tx)) in titles.iter().enumerate() {
         // From the leading edge: the first menu at the right in RTL.
-        let rc = winui::rect(Rect::from_min_size(o + vec2(*x, 0.0), vec2(*w, MENU_H)));
+        let rc = menu_title_rect(area, &titles[i]);
         let resp = titles_ui.interact(rc, egui::Id::unique(("menubar", i)), winui::pointer_only());
         winui::expose(&resp, egui::Role::MenuItem, &plain(label).0, true, None);
         ui.ctx().accesskit_node_builder(resp.id, |n| {
             n.set_has_popup(egui::accesskit::HasPopup::Menu);
             n.set_expanded(open == Some(i));
         });
-        if open == Some(i) {
-            p.rect_filled(rc, 0.0, MENUBAR_OPEN());
-        } else if open.is_none() && resp.hovered() {
-            let hot = Rect::from_min_max(rc.min + vec2(0.0, 1.0), rc.max - vec2(0.0, 1.0));
-            p.rect_filled(hot, 0.0, MENUBAR_HOT());
+        if open == Some(i) || (open.is_none() && resp.hovered()) {
+            let (face, bounds, radius) = if inline {
+                (
+                    if open == Some(i) {
+                        colors.selection
+                    } else {
+                        colors.toolbar_hot
+                    },
+                    rc.shrink2(vec2(1.0, 2.0)),
+                    crate::theme::metrics().control_radius,
+                )
+            } else if open == Some(i) {
+                (MENUBAR_OPEN(), rc, 0.0)
+            } else {
+                (MENUBAR_HOT(), rc.shrink2(vec2(0.0, 1.0)), 0.0)
+            };
+            p.rect_filled(bounds, radius, face);
         }
         // The title without its "&", its access letter underlined (each language marks its
         // own: French Tâches and Téléchargements both had T).
         let (shown, letter) = plain(label);
-        let drawn = text_font(&p, winui::segoe(), o.x + tx, o.y + 13.0, &shown, TEXT());
+        let drawn = text_font(&p, winui::segoe(), o.x + tx, baseline, &shown, ink);
         // Dark mode always underlines mnemonics (1 px under the letter's advance); light mode
         // follows the Windows rule: once the keyboard is in use (`cues`).
         if cues(ui.ctx()) {
             let (x0, x1) =
                 winui::char_span(&p, &winui::segoe(), &shown, letter.unwrap_or(0), drawn);
-            fill(&p, x0, o.y + 15.0, x1, o.y + 15.0, TEXT());
+            fill(&p, x0, baseline + 2.0, x1, baseline + 2.0, ink);
         }
         // A screen reader or UI Automation opens a title's menu with Expand (or Click) and
         // shuts it with Collapse.
@@ -290,12 +318,12 @@ pub fn menu_bar(ui: &mut Ui, o: Pos2, width: f32, open: Option<usize>) -> Option
     hit
 }
 
-/// The menu-bar title under `pos` (main-window coordinates), as [`menu_bar`] lays them out at
-/// `o`: the first menu at the right in RTL.
-pub fn menubar_title_at(p: &egui::Painter, o: Pos2, pos: Pos2) -> Option<usize> {
-    menus(p).iter().position(|(_, x, w, _)| {
-        winui::rect(Rect::from_min_size(o + vec2(*x, 0.0), vec2(*w, MENU_H))).contains(pos)
-    })
+/// The screen rectangle shared by painting, pointer hit testing and popup dismissal.
+pub fn menu_title_rect(area: Rect, &(_, x, width, _): &MenuTitle) -> Rect {
+    winui::rect(Rect::from_min_size(
+        area.min + vec2(x, 0.0),
+        vec2(width, area.height()),
+    ))
 }
 
 /// What happened to the menu bar this frame, for [`menubar_next`].
@@ -883,9 +911,10 @@ fn menu_width(p: &egui::Painter, label: &str) -> f32 {
 /// its texts, so they don't float in a wide window.
 fn menu_size<C>(
     ctx: &egui::Context,
+    at: Pos2,
     entries: &[MenuEntry<C>],
     hint: &dyn Fn(&C) -> Option<&'static str>,
-) -> egui::Vec2 {
+) -> (egui::Vec2, f32) {
     let painter = ctx.layer_painter(egui::LayerId::background());
     let width = |t: &str| menu_width(&painter, t);
     let widest = entries
@@ -903,18 +932,31 @@ fn menu_size<C>(
             MenuEntry::Sep => None,
         })
         .fold(0.0, f32::max);
-    let h: f32 = entries
+    let work = crate::scale::work_area(ctx, at);
+    let workspace = crate::theme::current().workspace;
+    let actions = entries
         .iter()
-        .map(|e| {
-            if matches!(e, MenuEntry::Sep) {
-                SEP
-            } else {
-                SLOT
-            }
+        .filter(|e| !matches!(e, MenuEntry::Sep))
+        .count();
+    let separators = (entries.len() - actions) as f32 * SEP;
+    let slot = if workspace {
+        work.map_or(28.0, |area| {
+            ((area.height() - separators - 6.0) / actions.max(1) as f32)
+                .floor()
+                .clamp(20.0, 28.0)
         })
-        .sum();
+    } else {
+        SLOT
+    };
+    let h = actions as f32 * slot + separators + 6.0;
     let has_sub = entries.iter().any(|e| matches!(e, MenuEntry::Sub(..)));
-    vec2(38.0 + widest + if has_sub { 48.0 } else { 30.0 }, h + 6.0)
+    let w = 38.0 + widest + if has_sub { 48.0 } else { 30.0 };
+    let w = if workspace {
+        work.map_or(w, |area| w.min(area.width()))
+    } else {
+        w
+    };
+    (vec2(w, h), slot)
 }
 
 /// How a borderless window of ours looks and takes the pointer ([`style_popup`]).
@@ -1070,7 +1112,9 @@ fn popup_level<C: Clone>(
     depth: usize,
     hint: &dyn Fn(&C) -> Option<&'static str>,
 ) {
-    let size = menu_size(ctx, entries, hint);
+    let (size, slot_h) = menu_size(ctx, at, entries, hint);
+    let workspace = crate::theme::current().workspace;
+    let colors = crate::theme::colors();
     let kb_key = sub_key.with("kb");
     let kb: Option<usize> = ctx
         .data(|d| d.get_temp::<(Option<usize>, Option<usize>)>(kb_key))
@@ -1166,7 +1210,8 @@ fn popup_level<C: Clone>(
                 MenuEntry::Sub(l, en, _) => (*l, *en, false),
                 MenuEntry::Sep => unreachable!(),
             };
-            let slot = Rect::from_min_max(pos2(o.x + 6.0, y), pos2(o.x + w - 6.0, y + SLOT));
+            let slot = Rect::from_min_max(pos2(o.x + 6.0, y), pos2(o.x + w - 6.0, y + slot_h));
+            let center = (slot_h - SLOT) * 0.5;
             let hovered = pointer.is_some_and(|p| slot.contains(p));
             if hovered && moving && kb.is_some() && kb != Some(i) {
                 ui.ctx().data_mut(|d| {
@@ -1187,20 +1232,28 @@ fn popup_level<C: Clone>(
                 Some(k) => k == i,
                 None => hovered,
             };
-            if lit || open_sub == Some(i) {
+            if (lit || open_sub == Some(i)) && (!workspace || enabled) {
                 painter.rect_filled(
-                    slot,
+                    if workspace {
+                        slot.shrink2(vec2(0.0, 1.0))
+                    } else {
+                        slot
+                    },
                     crate::theme::metrics().menu_item_radius,
-                    POPUP_HOVER(),
+                    if workspace {
+                        colors.selection
+                    } else {
+                        POPUP_HOVER()
+                    },
                 );
-            } else {
+            } else if !workspace {
                 // Spec: an item's normal background is one level lighter than the padding.
                 fill(
                     &painter,
                     slot.left(),
                     y,
                     slot.right() - 1.0,
-                    y + SLOT - 1.0,
+                    y + slot_h - 1.0,
                     POPUP_ITEM(),
                 );
             }
@@ -1210,7 +1263,9 @@ fn popup_level<C: Clone>(
                 TEXT_DISABLED_MENU()
             };
             // Bullets, check marks and arrows (light mode: dark cores, not pure black).
-            let glyph = if enabled {
+            let glyph = if workspace && enabled && checked {
+                colors.accent
+            } else if enabled {
                 GLYPH()
             } else {
                 TEXT_DISABLED_MENU()
@@ -1267,23 +1322,41 @@ fn popup_level<C: Clone>(
                 }
                 _ => {}
             }
-            let drawn = text_font(&painter, winui::segoe(), o.x + 38.0, y + 14.0, &t, color);
+            let font = winui::segoe();
+            let shortcut = keys.map(key_label);
+            let shown = if workspace {
+                let keep = shortcut
+                    .as_ref()
+                    .map_or(30.0, |k| 40.0 + text_width_font(&painter, font.clone(), k));
+                winui::ellipsize(&painter, &font, &t, (w - 38.0 - keep).max(1.0))
+            } else {
+                t.clone()
+            };
+            let drawn = text_font(&painter, font, o.x + 38.0, y + 14.0 + center, &shown, color);
             // The shortcut at the trailing edge, in the menu's quieter ink.
-            if let Some(k) = keys {
+            if let Some(k) = shortcut {
                 winui::text_right(
                     &painter,
                     o.x + w - 24.0,
-                    y + 14.0,
-                    &key_label(k),
+                    y + 14.0 + center,
+                    &k,
                     TEXT_DISABLED_MENU(),
                 );
             }
             // Underlined mnemonics: always in dark mode, once the keyboard is in use in light.
             if let Some(m) = mn
+                && shown == t
                 && cues(ctx)
             {
                 let (x0, x1) = winui::char_span(&painter, &winui::segoe(), &t, m, drawn);
-                fill(&painter, x0, y + 16.0, x1, y + 16.0, color);
+                fill(
+                    &painter,
+                    x0,
+                    y + 16.0 + center,
+                    x1,
+                    y + 16.0 + center,
+                    color,
+                );
             }
             // The check box column: x 12..21 from the leading edge (the glyphs keep their
             // shape).
@@ -1300,15 +1373,20 @@ fn popup_level<C: Clone>(
                     for (dx, v) in row.iter().enumerate() {
                         let a = ((*v as f32 - 44.0) / (255.0 - 44.0) * 255.0).round() as u8;
                         let c = Color32::from_rgba_unmultiplied(glyph.r(), glyph.g(), glyph.b(), a);
-                        px(&painter, gx(o.x + 15.0 + dx as f32), y + 9.0 + dy as f32, c);
+                        px(
+                            &painter,
+                            gx(o.x + 15.0 + dx as f32),
+                            y + 9.0 + dy as f32 + center,
+                            c,
+                        );
                     }
                 }
             } else if checked {
                 painter.line(
                     vec![
-                        pos2(gx(o.x + 12.5), y + 11.5),
-                        pos2(gx(o.x + 15.5), y + 14.5),
-                        pos2(gx(o.x + 20.5), y + 8.5),
+                        pos2(gx(o.x + 12.5), y + 11.5 + center),
+                        pos2(gx(o.x + 15.5), y + 14.5 + center),
+                        pos2(gx(o.x + 20.5), y + 8.5 + center),
                     ],
                     Stroke::new(1.3, glyph),
                 );
@@ -1318,9 +1396,9 @@ fn popup_level<C: Clone>(
                     // At the trailing edge, pointing where the submenu opens.
                     painter.line(
                         vec![
-                            pos2(winui::mx(o.x + w - 20.5), y + 7.5),
-                            pos2(winui::mx(o.x + w - 16.5), y + 11.5),
-                            pos2(winui::mx(o.x + w - 20.5), y + 15.5),
+                            pos2(winui::mx(o.x + w - 20.5), y + 7.5 + center),
+                            pos2(winui::mx(o.x + w - 16.5), y + 11.5 + center),
+                            pos2(winui::mx(o.x + w - 20.5), y + 15.5 + center),
                         ],
                         Stroke::new(1.2, glyph),
                     );
@@ -1364,7 +1442,7 @@ fn popup_level<C: Clone>(
                 }
                 MenuEntry::Sep => {}
             }
-            y += SLOT;
+            y += slot_h;
         }
     });
     if styled {

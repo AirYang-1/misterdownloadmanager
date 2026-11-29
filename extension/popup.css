@@ -1,97 +1,230 @@
-/* The toolbar button's popup: the app's look (Windows 11 controls, one blue), day and dark. */
 :root {
-  --bg: #ffffff;
-  --text: #1a1a1a;
-  --muted: #5f5f5f;
-  --edge: #d6d6d6;
-  --field: #f5f5f5;
-  --accent: #0078d4;
-  --accent-text: #ffffff;
-  --ok: #0f7b0f;
-  --bad: #c42b1c;
-  --warn: #9d5d00;
   color-scheme: light dark;
+  --canvas: #f1f4f9;
+  --surface: #fff;
+  --field: #f5f7fb;
+  --text: #19263b;
+  --muted: #50617c;
+  --edge: #d7dfeb;
+  --hover: #eaf0fb;
+  --accent: #2058bd;
+  --accent-hover: #184baf;
+  --on-accent: #fff;
+  --tint: #e9f0fe;
+  --track: #677991;
+  --thumb: #fff;
+  --ok: #14744c;
+  --bad: #ae2945;
+  --warn: #855608;
 }
+
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #202020;
-    --text: #f3f3f3;
-    --muted: #b5b5b5;
-    --edge: #3d3d3d;
-    --field: #2b2b2b;
-    --accent: #4cc2ff;
-    --accent-text: #000000;
-    --ok: #6ccb5f;
-    --bad: #ff99a4;
-    --warn: #fce100;
+    --canvas: #131518;
+    --surface: #1d2128;
+    --field: #181c23;
+    --text: #f1f5fc;
+    --muted: #b7c2d4;
+    --edge: #3a4453;
+    --hover: #2b3545;
+    --accent: #adc9ff;
+    --accent-hover: #c7d9ff;
+    --on-accent: #142546;
+    --tint: #293b57;
+    --track: #536175;
+    --thumb: #fff;
+    --ok: #86dfb2;
+    --bad: #ffacbe;
+    --warn: #f6cd83;
   }
 }
+
 * { box-sizing: border-box; }
-/* The hidden attribute wins over a class's display ("How to fix it" showed while connected). */
 [hidden] { display: none !important; }
 body {
   margin: 0;
-  width: 300px;
-  padding: 12px 14px;
-  background: var(--bg);
+  /* Chrome sizes an action popup from its contents. A viewport cap feeds the
+     initial narrow viewport back into that measurement. */
+  inline-size: 344px;
+  padding: 11px;
+  display: grid;
+  gap: 7px;
+  background: var(--canvas);
   color: var(--text);
-  font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
+  font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+  overflow-wrap: anywhere;
 }
-header { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 10px; }
-.status { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; background: var(--field); border: 1px solid var(--edge); border-radius: 4px; }
-.dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--muted); }
-.status.ok .dot { background: var(--ok); }
-.status.bad .dot { background: var(--bad); }
-.status.warn .dot { background: var(--warn); }
-.link { display: inline-block; margin: 6px 0 0; color: var(--accent); text-decoration: none; cursor: pointer; }
-.link:hover { text-decoration: underline; }
-.switch { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; cursor: pointer; }
-.switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-button {
-  font: inherit;
-  color: var(--text);
-  background: var(--field);
+
+.connection, .card {
+  min-inline-size: 0;
   border: 1px solid var(--edge);
-  border-radius: 4px;
-  padding: 5px 12px;
-  cursor: pointer;
+  border-radius: 12px;
+  background: var(--surface);
 }
-button:hover { filter: brightness(0.96); }
-button:focus-visible, input:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button.accent { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-button.row { width: 100%; text-align: start; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Each button as wide as its text; when both don't fit on one line (a wider font, a longer
-   language), Options goes below Open and each takes the whole line, so neither is cut. */
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.actions button { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note { color: var(--muted); margin: 10px 0 0; font-size: 12px; }
-/* The last download left to the browser, and why (#208): its name on one line, the rule below. */
-.declined { margin: 10px 0 0; font-size: 12px; }
+.connection {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 11px;
+}
+.connection img { align-self: start; }
+h1 { margin: 0 0 3px; font-size: 14px; font-weight: 650; }
+.status {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dot {
+  flex: none;
+  position: relative;
+  inset-block-start: -1px;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--bad); }
+.status.warn { color: var(--warn); }
+.card { padding: 8px; }
+.card h2 {
+  margin: 2px 4px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.link { color: var(--accent); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+#fix { display: inline-block; margin-block-start: 4px; font-size: 12px; }
+
+.switch, .choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+}
+.switch { justify-content: space-between; min-block-size: 32px; }
+.switch:has(input:enabled), .choice { cursor: pointer; }
+.switch:has(input:enabled):hover, .choice:hover { background: var(--hover); border-radius: 6px; }
+.switch input {
+  appearance: none;
+  position: relative;
+  order: 1;
+  flex: none;
+  margin: 0;
+  inline-size: 30px;
+  block-size: 17px;
+  border-radius: 10px;
+  background: var(--track);
+  transition: background-color 130ms ease;
+}
+.switch input::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  inline-size: 11px;
+  block-size: 11px;
+  border-radius: 50%;
+  background: var(--thumb);
+  transition: inset-inline-start 130ms ease;
+}
+.switch input:checked { background: var(--accent); }
+.switch input:checked::before { inset-inline-start: 16px; background: var(--on-accent); }
+.switch input:disabled { opacity: .6; }
+.choice input { flex: none; margin: 0; accent-color: var(--accent); }
+
+button, #remote-form input {
+  padding: 6px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+}
+button {
+  min-block-size: 34px;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+button:enabled:hover { background: var(--hover); }
+button:enabled:active { box-shadow: inset 0 2px 3px #121c3624; }
+button:disabled { color: var(--muted); cursor: default; }
+button.accent:enabled { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+button.accent:enabled:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+:where(button, input, .link):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions button { flex: 1 1 112px; }
+.desktop-actions #open { flex: 2 1 150px; }
+.desktop-actions #options { flex: 1 1 74px; }
+button.row { text-align: start; }
+#remote-form {
+  display: grid;
+  gap: 6px;
+  margin: 4px;
+  animation: reveal 160ms ease-out;
+}
+#remote-form input { inline-size: 100%; min-inline-size: 0; }
+.note, .declined { margin: 0; color: var(--muted); font-size: 12px; }
+.declined {
+  margin: 4px 5px 0;
+  padding-block-start: 7px;
+  border-block-start: 1px solid var(--edge);
+}
 .declined span { display: block; }
-#declined-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#declined-why { color: var(--muted); }
-footer { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; border-top: 1px solid var(--edge); padding-top: 6px; color: var(--muted); font-size: 12px; }
-/* Help and Support MDM side by side on the footer's one line: the popup keeps its height. */
-.footer-links { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
-/* The media the tab loaded (#38): one row each, its type, name, what is known, and Download. */
-.media { margin-top: 12px; border-top: 1px solid var(--edge); padding-top: 8px; }
-.media h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.media ul { list-style: none; margin: 0; padding: 0; max-height: 228px; overflow-y: auto; }
-.media li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--edge); }
-.media li:last-child { border-bottom: 0; }
-.tag { flex: none; min-width: 38px; padding: 1px 4px; border: 1px solid var(--edge); border-radius: 3px; background: var(--field); font-size: 10px; font-weight: 600; text-align: center; letter-spacing: .02em; }
-.what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.what .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.what .meta { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.media li button { flex: none; padding: 3px 10px; }
-.media li button:disabled { cursor: default; color: var(--muted); filter: none; }
-.drm { flex: none; color: var(--bad); font-size: 11px; font-weight: 600; }
-.media .note { margin-top: 6px; }
-.media .note.bad { color: var(--bad); }
-/* Send downloads to (#157): this computer, or another MDM with its address and a pairing code. */
-.send { margin-top: 12px; border-top: 1px solid var(--edge); padding-top: 8px; }
-.send h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.choice { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
-#remote-form input[type="url"], #remote-form input[inputmode] { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 4px 6px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); color: inherit; font: inherit; }
-#remote-form .actions { margin-top: 8px; }
+#declined-what { color: var(--text); }
 .note.bad { color: var(--bad); }
+.media .note { margin: 4px; }
+.media ul { list-style: none; margin: 0; padding: 0; max-block-size: 210px; overflow-y: auto; }
+.media li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 4px;
+  border-block-start: 1px solid var(--edge);
+}
+.tag {
+  flex: none;
+  min-inline-size: 35px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: var(--tint);
+  color: var(--accent);
+  font: 700 10px/1.3 "Segoe UI", system-ui, sans-serif;
+  text-align: center;
+}
+.what { flex: 1; min-inline-size: 0; display: grid; text-align: start; }
+.what .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what .meta { color: var(--muted); font-size: 11px; }
+.what .meta:empty { display: none; }
+.media li button { flex: 0 1 auto; max-inline-size: 44%; min-block-size: 29px; padding: 4px 7px; }
+.drm { max-inline-size: 44%; color: var(--bad); font-size: 11px; font-weight: 600; }
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 3px 0;
+  border-block-start: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 12px;
+}
+.footer-links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+#version { flex: none; font-variant-numeric: tabular-nums; }
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}
+@media (forced-colors: active) {
+  .switch input { appearance: auto; inline-size: auto; block-size: auto; }
+  .switch input::before { content: none; }
+}

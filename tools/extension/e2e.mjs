@@ -185,13 +185,14 @@ class Bidi {
 }
 
 // What the button's pill looks like (in its closed shadow root, which only the browser's own
-// protocol reaches): its size and background.
+// protocol reaches): its size and the main button's surface.
 const PILL_STYLE = `function () {
   const p = this.querySelector ? this.querySelector(".pill") : this;
-  if (!p) return null;
+  const button = p?.querySelector(".go");
+  if (!button) return null;
   const r = p.getBoundingClientRect();
-  const s = getComputedStyle(p);
-  return JSON.stringify({ h: r.height, w: r.width, image: s.backgroundImage, color: s.backgroundColor });
+  const s = getComputedStyle(button);
+  return JSON.stringify({ h: r.height, w: r.width, radius: s.borderTopLeftRadius, color: s.backgroundColor });
 }`;
 
 // Each driver opens `page` in the browser with the extension loaded and returns `evaluate`
@@ -1557,14 +1558,16 @@ const CASES = {
     const v = await rect(t.session, "#video");
     const b = await hover(t.session, v);
     if (!b) throw new Error("no button over the video under csp=strict");
-    near(b.b - b.t, 34, "the button's height");
+    near(b.b - b.t, 36, "the button's height");
     const pill = await t.session.pill();
     if (!pill) throw new Error("the button's pill wasn't found");
-    if (Math.abs(pill.h - 34) > 2 || !/gradient/.test(pill.image)) throw new Error(`the pill isn't styled: ${JSON.stringify(pill)}`);
+    if (Math.abs(pill.h - 36) > 2 || parseFloat(pill.radius) < 18 || pill.color === "rgba(0, 0, 0, 0)") {
+      throw new Error(`the pill isn't styled: ${JSON.stringify(pill)}`);
+    }
     const address = await clickButton(t.session, b);
     const want = `${LAB}/gen/1M/clip.mp4?inline=1`;
     if (address !== want) throw new Error(`the video window got ${address}, not ${want}`);
-    return `styled (${Math.round(pill.h)}px, ${pill.image.slice(0, 15)}...), sent ${address.replace(LAB, "")}`;
+    return `styled (${Math.round(pill.h)}px, ${pill.color}), sent ${address.replace(LAB, "")}`;
   },
 
   // The button doesn't sit on a control of the page (#421: a thumbnail's watch-later button at

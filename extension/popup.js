@@ -15,6 +15,7 @@ document.documentElement.lang = lang;
 document.documentElement.dir = t("@@bidi_dir") === "rtl" ? "rtl" : "ltr";
 for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
 for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
+for (const el of document.querySelectorAll("[data-i18n-label]")) el.setAttribute("aria-label", t(el.dataset.i18nLabel));
 $("help").href = HELP;
 $("support").href = SPONSORS;
 
@@ -189,6 +190,7 @@ async function showMedia(tab, connected) {
     name.className = "name";
     name.textContent = nameOf(m.url);
     name.title = m.url;
+    name.dir = "auto";
     const meta = document.createElement("span");
     meta.className = "meta";
     meta.textContent = metaOf(m);

@@ -237,13 +237,15 @@ impl Progress {
             crate::i18n::isolate(&item.file_name)
         );
         let body = if self.details {
-            [548.0, 412.0 + torrent_drop(item)]
+            [548.0, 412.0 + torrent_drop(item) + detail_spacing()]
         } else {
             [548.0, 241.0]
         };
         // Windows: the title bar is ours (#63), drawn in the client above IDM's layout, so the
         // hide button sits in it, left of Minimize, as in IDM. Elsewhere the system draws it.
-        let client = [body[0], body[1] + TITLE_H];
+        let inset = crate::dialogs::workspace_inset(true);
+        let canvas = [body[0] + 2.0 * inset.x, body[1] + 2.0 * inset.y];
+        let client = [canvas[0], canvas[1] + TITLE_H];
         // As large as the screen allows at the interface size (#262): the rest scrolls.
         let shown = crate::dialogs::shown_size(ctx, client);
         let vid = ViewportId::from_hash_of(("progress", self.id));
@@ -263,7 +265,7 @@ impl Progress {
             .with_resizable(cfg!(windows))
             .with_icon(crate::app_icon())
             .with_maximize_button(false);
-        if let Some(p) = crate::dialogs::place(ctx, key, [548.0, 412.0]) {
+        if let Some(p) = crate::dialogs::place(ctx, key, [canvas[0], 412.0 + 2.0 * inset.y]) {
             builder = builder.with_position(p);
         }
         // Minimize hides it in the notification area when asked (and a tray can bring it back).
@@ -288,9 +290,9 @@ impl Progress {
                     // The layout under the title bar, scrolled when the window is smaller.
                     let below = egui::Rect::from_min_max(o + vec2(0.0, TITLE_H), ui.max_rect().max);
                     let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(below));
-                    let action = crate::dialogs::scroll(&mut rest, key, body, |ui, o| {
-                        let _surface = winui::Surface::enter(o.x, o.x + body[0]);
-                        self.body(ui, o, item, snap, frac)
+                    let action = crate::dialogs::scroll(&mut rest, key, canvas, |ui, o| {
+                        let _surface = winui::Surface::enter(o.x, o.x + canvas[0]);
+                        self.body(ui, o + inset, item, snap, frac)
                     });
                     // The system menu's "Hide to the notification area" (Alt+Space).
                     #[cfg(windows)]
@@ -400,6 +402,14 @@ impl Progress {
         frac: f64,
     ) -> Action {
         let p = ui.painter().clone();
+        let workspace = crate::theme::current().workspace;
+        let button_h = if workspace { 28.0 } else { 22.0 };
+        if workspace {
+            crate::workspace::dialog_footer(
+                &p,
+                egui::Rect::from_min_max(o + vec2(0.0, 201.0), o + vec2(548.0, 241.0)),
+            );
+        }
         let hide = self.tabs(ui, o);
         let hide_tab = match self.tab {
             Tab::Status => {
@@ -418,8 +428,16 @@ impl Progress {
             ui.ctx().request_repaint();
         }
 
-        // The progress bar: IDM's green on the shared, themed track.
-        winui::meter(&p, r(o, 17.0, 180.0, 513.0, 16.0), frac as f32);
+        if workspace {
+            crate::workspace::progress_bar(
+                &p,
+                egui::Rect::from_min_size(o + vec2(17.0, 184.0), vec2(513.0, 9.0)),
+                frac as f32,
+                crate::theme::colors().accent,
+            );
+        } else {
+            winui::meter(&p, r(o, 17.0, 180.0, 513.0, 16.0), frac as f32);
+        }
 
         let mut action = if hide { Action::Hide } else { Action::None };
         let details_label = if self.details {
@@ -455,7 +473,7 @@ impl Progress {
         };
         if winui::button(
             ui,
-            r(o, details_at.0, 206.0, details_at.1, 22.0),
+            r(o, details_at.0, 206.0, details_at.1, button_h),
             details_label,
             kind,
             false,
@@ -478,7 +496,7 @@ impl Progress {
         };
         if winui::button(
             ui,
-            r(o, pause_at.0, 206.0, pause_at.1, 22.0),
+            r(o, pause_at.0, 206.0, pause_at.1, button_h),
             label,
             pkind,
             false,
@@ -494,7 +512,7 @@ impl Progress {
         }
         if winui::button(
             ui,
-            r(o, cancel_at.0, 206.0, cancel_at.1, 22.0),
+            r(o, cancel_at.0, 206.0, cancel_at.1, button_h),
             "Cancel",
             ButtonKind::Normal,
             false,
@@ -505,19 +523,20 @@ impl Progress {
             action = Action::Cancel;
         }
 
+        let details_origin = o + vec2(0.0, detail_spacing());
         if self.details && item.torrent.is_some() {
-            self.torrent_details(ui, &p, o + egui::vec2(0.0, torrent_drop(item)), item);
+            self.torrent_details(ui, &p, details_origin + vec2(0.0, torrent_drop(item)), item);
         } else if self.details {
             winui::text_in_window(
                 ui,
                 &p,
-                o.x + 137.0,
-                o.y + 242.0,
+                details_origin.x + 137.0,
+                details_origin.y + 242.0,
                 crate::i18n::t("Start positions and download progress by connections"),
                 winui::TEXT(),
             );
-            segment_bar(&p, o, item, snap);
-            connections(ui, &p, o, snap);
+            segment_bar(&p, details_origin, item, snap);
+            connections(ui, &p, details_origin, snap);
         }
         action
     }
@@ -1121,6 +1140,14 @@ fn status_page(ui: &Ui, o: Pos2, item: &Item, snap: Option<&Snapshot>, frac: f64
 /// is): its tab strip, where the connections caption is, would touch the buttons above.
 fn torrent_drop(item: &Item) -> f32 {
     if item.torrent.is_some() { 6.0 } else { 0.0 }
+}
+
+fn detail_spacing() -> f32 {
+    if crate::theme::current().workspace {
+        15.0
+    } else {
+        0.0
+    }
 }
 
 impl Progress {

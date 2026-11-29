@@ -69,14 +69,16 @@ async function native(message, ms = HOST_WAIT) {
   const sent = { ...message, userAgent: navigator.userAgent, brands, v: VERSION };
   try {
     const reply = (await withTimeout(ext.runtime.sendNativeMessage(HOST, sent), ms)) || {};
-    if (reply.version) await noteStatus(older(reply.version, VERSION) ? "update-app" : null, reply.version);
-    else if (reply.ok || reply.why === "options") await noteStatus(null);
-    else if (reply.why && reply.why !== "refused") await noteStatus(reply.why);
+    if (!message.panelTheme) {
+      if (reply.version) await noteStatus(older(reply.version, VERSION) ? "update-app" : null, reply.version);
+      else if (reply.ok || reply.why === "options") await noteStatus(null);
+      else if (reply.why && reply.why !== "refused") await noteStatus(reply.why);
+    }
     return reply;
   } catch (e) {
     const why = hostProblem(e);
     // With another MDM chosen, this computer's needn't be there.
-    if (!(await remoteTarget())) await noteStatus(why);
+    if (!message.panelTheme && !(await remoteTarget())) await noteStatus(why);
     return { ok: false, why, error: String((e && e.message) || e) };
   }
 }
@@ -1867,13 +1869,37 @@ async function injectOpenTabs() {
 // menu. The app decides through the native host; its answer for a site is kept a minute (one
 // question per page load at most). A failure to reach it isn't kept.
 const panelCache = new Map();
+const PANEL_THEME_MAX_AGE = 4000;
+let panelTheme;
+let panelThemeAt = -Infinity;
+let panelThemeRequest;
+
+function rememberPanelTheme(theme, at) {
+  if (at < panelThemeAt) return;
+  if (typeof theme === "string") panelTheme = theme;
+  panelThemeAt = at;
+}
+
+// A shared read for all visible video panels. No URL is needed for the local preference.
+async function freshPanelTheme() {
+  const now = Date.now();
+  if (now - panelThemeAt < PANEL_THEME_MAX_AGE) return panelTheme;
+  panelThemeRequest ??= native({ panelTheme: true }, 5000).then((reply) => {
+    rememberPanelTheme(reply.panelTheme, now);
+    return panelTheme;
+  }).finally(() => { panelThemeRequest = undefined; });
+  return panelThemeRequest;
+}
+
 async function panelOn(page) {
   // The host name without a port: as video.js names the site, and as the app matches sites.
   const site = new URL(page).hostname;
   forget(panelCache, 60000);
   const kept = panelCache.get(site);
   if (kept) return kept.on;
+  const at = Date.now();
   const reply = await native({ panel: true, url: page });
+  if (typeof reply.panelTheme === "string") rememberPanelTheme(reply.panelTheme, at);
   if (reply.ok || !reply.why) panelCache.set(site, { on: Boolean(reply.ok), at: Date.now() });
   return Boolean(reply.ok);
 }
@@ -1947,7 +1973,11 @@ async function videoAddress(m, page, sender) {
 async function pageMessage(m, sender) {
   const page = senderPage(sender);
   const tab = sender.tab || {};
-  if (m.type === "panel") return { on: page ? await panelOn(page) : false };
+  if (m.type === "panel") {
+    const on = page ? await panelOn(page) : false;
+    return on && panelTheme !== undefined ? { on, theme: panelTheme } : { on };
+  }
+  if (m.type === "panel-theme" && page) return { theme: await freshPanelTheme() };
   if (m.type === "link" && typeof m.url === "string") {
     const name = typeof m.name === "string" ? m.name.split(/[\\/]/).pop().slice(0, 255) : "";
     return link(m.url, page || "", Boolean(tab.incognito), name);

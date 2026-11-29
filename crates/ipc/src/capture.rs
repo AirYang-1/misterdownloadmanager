@@ -56,6 +56,8 @@ pub struct CaptureRules {
     pub video_panel: bool,
     /// The sites it stays off (space-separated, `*.example.com` takes subdomains too).
     pub video_panel_sites: String,
+    /// View → Theme: the saved desktop theme, used by the video panel.
+    pub theme: Option<String>,
     /// Options → General: also take the listed types the browser would open itself (a PDF in
     /// its viewer, an MP3 in its player), not only what it downloads.
     pub capture_opened: bool,
@@ -74,6 +76,7 @@ impl Default for CaptureRules {
             excluded_addresses: Vec::new(),
             video_panel: true,
             video_panel_sites: String::new(),
+            theme: None,
             capture_opened: true,
             capture_min_kb: 0,
         }

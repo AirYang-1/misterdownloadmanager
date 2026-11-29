@@ -6606,3 +6606,15 @@ unit	{n} MB	{n} مگابایت
 #. {n} = a number (keep the braces as they are)
 #, machine
 unit	{n} MB/sec	{n} مگابایت/ثانیه
+#, machine
+	Download tasks	کارهای دانلود
+#, machine
+	Search file names or addresses	جست‌وجوی نام فایل یا نشانی
+#, machine
+	Sort by	مرتب‌سازی بر اساس
+#, machine
+	Task details	جزئیات کار
+#, machine
+	Last 60 seconds	۶۰ ثانیهٔ گذشته
+#, machine
+column	Progress	پیشرفت

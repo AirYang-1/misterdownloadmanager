@@ -98,6 +98,8 @@ struct Message {
     explicit: bool,
     /// May the download button show over videos on page `url`?
     panel: bool,
+    /// Read the panel's theme without sending a page address or opening the app.
+    panel_theme: bool,
     /// The download button was clicked: `url` is the video's page, `src` the video's own
     /// address when the page plays a plain file (not a stream assembled in the page), or the
     /// manifest of the stream its player loaded. With `explicit`, the toolbar button's list of
@@ -172,6 +174,9 @@ struct Reply {
     /// extension to say (its popup).
     #[serde(skip_serializing_if = "Option::is_none")]
     declined: Option<&'static str>,
+    /// A supported desktop preset, or `default` for the panel's own palette.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    panel_theme: Option<String>,
 }
 
 impl Reply {
@@ -240,9 +245,21 @@ fn answer(m: Message, rules: &mdm_ipc::capture::CaptureRules) -> Reply {
     }
     // The video button: asked about, clicked, its menu. What it sends goes to the app (started
     // if need be), which opens its window or keeps the setting.
-    if m.panel {
+    if m.panel || m.panel_theme {
+        let theme = match rules.theme.as_deref() {
+            // Theme files may be identified by a local path. Only ship built-in preset IDs.
+            Some(
+                id @ ("workspace-deep-blue"
+                | "workspace-warm-paper"
+                | "workspace-violet-glass"
+                | "workspace-graphite-mint"
+                | "workspace-obsidian"),
+            ) => id,
+            _ => "default",
+        };
         return Reply {
-            ok: rules.panel_on(&m.url, browser),
+            ok: m.panel_theme || rules.panel_on(&m.url, browser),
+            panel_theme: Some(theme.into()),
             ..Default::default()
         };
     }

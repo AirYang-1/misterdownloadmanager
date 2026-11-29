@@ -1276,6 +1276,9 @@
 #. Options → Accounts: checkbox: links of the file hosts these services support are downloaded through the accounts
 #, machine
 	Download supported file-host links through these accounts	ᏗᏂᏍᏕᎵᏍᎩ ᏗᎪᏪᎶᏗ ᏗᎬᏔᏂᏓᏍᏗ ᏗᎪᏪᎶᏗ-ᏗᏂᏍᏕᎵᏍᎩ ᏗᏓᏚᎪᏗ
+#. heading above the workspace sidebar's download categories
+#, machine
+	Download tasks	ᎡᎳᏓᎪᏘ ᎦᏢᏍᎬᎢ ᏯᏛᏁᏗ
 #. text in a dialog box
 #. Download File Info: a check box, ticked when the download goes through the user's debrid account; {service} the service and the account, "Real-Debrid (labuser)". Unticked: downloaded directly
 #, machine
@@ -2227,6 +2230,9 @@
 #. RSS: a feed bigger than MDM reads (5 MB)
 #, machine
 	larger than a feed can be	ᎤᏟ ᎠᏔᎴᏒᎢ ᎡᏍᎦᏉ ᎤᎾᎵᏍᏓᏴᏗ ᏰᎵ ᎢᎬᏩᎵᏍᏙᏗ
+#. time span shown on the selected task's transfer-rate chart
+#, machine
+	Last 60 seconds	60 ᎢᏯᏎᏢ ᎤᎶᏐᏅᎯ
 #. text in the Batch download window
 #, machine
 	Last file:	ᎤᎵᏍᏆᏛ ᏗᏓᏟᎶᏍᏗ:
@@ -3617,6 +3623,9 @@
 #. noun: opens the Scheduler (the tool that starts queues on time)
 #, machine
 	Scheduler	ᎢᎪᎯᏓᏍᏗ
+#. workspace search field hint; addresses are download URLs
+#, machine
+	Search file names or addresses	ᎠᏱᏍᏗ ᎠᏍᏆᏂᎪᏙᏗ ᏚᏙᎥᎢ ᎠᎴ URL
 #. text in langpick.rs
 #, machine
 	Search:	ᎠᎦᏔᎲᏍᏗ:
@@ -3912,6 +3921,9 @@
 #. text in a dialog box
 #, machine
 	Some of the torrent's files are already in this folder:	ᎢᎦᏛ ᎢᏗᏟᏴᏔᏅᎯ ᎤᎾᏤᎵ ᎢᏗᏟᏴᏔᏅᎯ ᎦᏳᎳ ᎾᎿᏂ ᎯᎠ ᏗᏟᏴᏔᏅᎯ ᏗᏍᏆᏂᎪᏙᏗ ᎨᏒᎢ:
+#. control that chooses the download list's sort field and order
+#, machine
+	Sort by	ᏗᎦᏅᏃᏙᏗ ᏕᎦᏅᏃᏛᎢ
 #. text in the Options window
 #, machine
 	Sound file	ᎧᏃᎩᏍᏗ ᎦᏟᏗ
@@ -4162,6 +4174,9 @@
 #. a country's name (where a download's server is)
 #, machine
 	Tanzania	ᏔᏂᏏᏂᎠ
+#. heading of the selected download's details pane and button that opens it
+#, machine
+	Task details	ᏯᏛᏁᏗ ᏫᏚᏍᏗᎬ
 #. text in the Options window
 #. \\n starts a new line: break lines where they fit the translation
 #, machine
@@ -5559,6 +5574,9 @@ column	Last Try Date	ᎤᎵᏍᏆᎸᏗ ᎤᎾᏚᎵᏍᎬ ᎢᎦ
 #. column title: how many peers a torrent is connected to now (seeders and leechers)
 #, machine
 column	Peers	ᎢᏗᎾᏓᏍᏓᏴᏗ
+#. download list column showing how much of the file has been downloaded
+#, machine
+column	Progress	ᎠᎵᎢᎵᏒ
 #. column title in the download list in the download list
 #. column title: one letter for Queue (the column is narrow)
 #, machine

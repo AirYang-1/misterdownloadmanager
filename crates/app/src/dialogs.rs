@@ -329,7 +329,10 @@ fn dialog_window<T>(
     } else {
         0.0
     };
-    let outer = [client[0], client[1] + caption_h];
+    // Options already has a full-width navigation rail and its own footer.
+    let inset = workspace_inset(id != "options");
+    let canvas = [client[0] + inset.x * 2.0, client[1] + inset.y * 2.0];
+    let outer = [canvas[0], canvas[1] + caption_h];
     // As large as the screen allows at the interface size (#262): the rest scrolls.
     let shown = shown_size(ctx, outer);
     let vid = ViewportId::from_hash_of(id);
@@ -399,9 +402,9 @@ fn dialog_window<T>(
                     ui.max_rect().max,
                 );
                 let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(below));
-                let out = scroll(&mut rest, key, client, |ui, o| {
-                    let _surface = winui::Surface::enter(o.x, o.x + client[0]);
-                    body(ui, o)
+                let out = scroll(&mut rest, key, canvas, |ui, o| {
+                    let _surface = winui::Surface::enter(o.x, o.x + canvas[0]);
+                    body(ui, o + inset)
                 });
                 if caption_close { Outcome::Closed } else { out }
             })
@@ -463,6 +466,14 @@ fn dialog_window<T>(
     out
 }
 
+pub(crate) fn workspace_inset(use_padding: bool) -> egui::Vec2 {
+    if use_padding && crate::theme::current().workspace {
+        vec2(10.0, 8.0)
+    } else {
+        egui::Vec2::ZERO
+    }
+}
+
 /// What a dialog's window keeps while it is open, forgotten: the next opening is a new one (its
 /// text boxes start afresh).
 fn forget_window(ctx: &egui::Context, vid: ViewportId, key: egui::Id) {
@@ -500,7 +511,7 @@ pub fn drawn_title(
 ) -> Option<crate::winui::caption::CaptionButton> {
     use crate::winui::caption::CAPTION_H;
     let rect = egui::Rect::from_min_size(o, egui::vec2(width, CAPTION_H));
-    let bar = crate::winui::caption::title_bar(ui, rect, title, buttons);
+    let bar = crate::winui::caption::title_bar(ui, rect, title, buttons, None);
     #[cfg(windows)]
     if let Some(hwnd) = hwnd {
         let ppp = ui.ctx().pixels_per_point();
@@ -520,6 +531,7 @@ pub fn drawn_title(
                 icon: px(bar.icon),
                 buttons: bar.buttons.iter().map(|r| px(*r)).collect(),
                 max_button: None,
+                client: None,
             },
         );
     }
@@ -621,24 +633,38 @@ impl AddUrl {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<NewUrl> {
+        let workspace = crate::theme::current().workspace;
+        let height = if workspace { 145.0 } else { 93.0 };
         window(
             ctx,
             "add-url",
             "Enter new address to download",
-            [560.0, 93.0],
+            [560.0, height],
             false,
             winui::BG(),
             |ui, o| {
                 let p = ui.painter().clone();
+                let field_end = if workspace { 546.0 } else { 464.0 };
+                if workspace {
+                    crate::workspace::dialog_footer(
+                        &p,
+                        egui::Rect::from_min_max(o + vec2(0.0, 98.0), o + vec2(560.0, height)),
+                    );
+                }
                 // i18n: noun: the web address (URL)
-                winui::text(
+                let address = crate::i18n::t("Address");
+                let field_x = winui::label_column(&p, 12.0, &[address], 68.0).min(170.0);
+                winui::fit(
+                    ui,
                     &p,
                     o.x + 12.0,
                     o.y + 25.0,
-                    crate::i18n::t("Address"),
+                    address,
                     winui::TEXT(),
+                    o.x + field_x - 4.0,
+                    "add-url-address",
                 );
-                let addr_rc = r(o, 68.0, 11.0, 396.0, 21.0);
+                let addr_rc = r(o, field_x, 11.0, field_end - field_x, 21.0);
                 let addr = winui::combo_edit(ui, addr_rc, &mut self.address);
                 // An error about the address goes once it is edited.
                 if addr.changed() {
@@ -683,7 +709,7 @@ impl AddUrl {
 
                 winui::group_box(
                     &p,
-                    r(o, 11.0, 45.0, 453.0, 40.0),
+                    r(o, 11.0, 45.0, field_end - 11.0, 40.0),
                     Some(winui::caption_gap(
                         &p,
                         o.x + 20.0,
@@ -728,24 +754,28 @@ impl AddUrl {
                     true,
                 );
 
-                let ok = winui::button(
-                    ui,
-                    r(o, 475.0, 12.0, 79.0, 19.0),
-                    "OK",
-                    ButtonKind::Default,
-                    false,
-                    None,
-                )
-                .clicked();
-                let cancel = winui::button(
-                    ui,
-                    r(o, 475.0, 40.0, 79.0, 21.0),
-                    "Cancel",
-                    ButtonKind::Normal,
-                    false,
-                    None,
-                )
-                .clicked();
+                let (ok_rect, cancel_rect) = if workspace {
+                    let [cancel, ok] = winui::buttons_to_right(
+                        &p,
+                        546.0,
+                        9.0,
+                        &[("Cancel", 102.0), ("OK", 102.0)],
+                        200.0,
+                    )[..] else {
+                        unreachable!("two buttons");
+                    };
+                    (
+                        r(o, ok.0, 108.0, ok.1, 28.0),
+                        r(o, cancel.0, 108.0, cancel.1, 28.0),
+                    )
+                } else {
+                    (r(o, 475.0, 12.0, 79.0, 19.0), r(o, 475.0, 40.0, 79.0, 21.0))
+                };
+                let ok =
+                    winui::button(ui, ok_rect, "OK", ButtonKind::Default, false, None).clicked();
+                let cancel =
+                    winui::button(ui, cancel_rect, "Cancel", ButtonKind::Normal, false, None)
+                        .clicked();
                 if let Some(e) = &self.error {
                     let red = winui::ERROR();
                     // Ends before the OK / Cancel buttons; whole on hover when cut.
@@ -1116,15 +1146,36 @@ impl FileInfo {
         );
         let wide = (preview_w - 92.0).max(0.0);
         let cx = (wide / 2.0).floor();
+        let workspace = crate::theme::current().workspace;
+        let height = if workspace { 246.0 } else { 234.0 } + dy;
         window(
             ctx,
             "file-info",
             "Download File Info",
-            [570.0 + wide, 234.0 + dy],
+            [570.0 + wide, height],
             true,
             winui::BG(),
             |ui, o| {
                 let p = ui.painter().clone();
+                let button_height = if workspace { 28.0 } else { 21.0 };
+                if workspace {
+                    let c = crate::theme::colors();
+                    let file_panel = r(o, 471.0, 5.0, 91.0 + wide, 190.0 + dy);
+                    p.rect_filled(file_panel, 7.0, c.tab_page);
+                    p.rect_stroke(
+                        file_panel,
+                        7.0,
+                        egui::Stroke::new(1.0, c.tree_frame),
+                        egui::StrokeKind::Inside,
+                    );
+                    crate::workspace::dialog_footer(
+                        &p,
+                        egui::Rect::from_min_max(
+                            o + vec2(0.0, 201.0 + dy),
+                            o + vec2(570.0 + wide, height),
+                        ),
+                    );
+                }
                 winui::text_right(
                     &p,
                     o.x + 88.0,
@@ -1243,18 +1294,19 @@ impl FileInfo {
                     crate::i18n::t("Remember this path for \"{category}\" category"),
                     &[("category", &self.category.shown())],
                 );
-                let gap_end = o.x + 122.0 + winui::text_width(&p, &caption) + 5.0;
+                let gap_end = o.x + (122.0 + winui::text_width(&p, &caption) + 5.0).min(457.0);
                 winui::group_box(
                     &p,
                     r(o, 96.0, 97.0, 366.0, 45.0),
                     Some((o.x + 104.0, gap_end)),
                 );
-                winui::checkbox(
+                winui::checkbox_until(
                     ui,
                     o + vec2(104.0, 90.0),
                     &mut self.remember,
                     &caption,
                     true,
+                    Some(o.x + 452.0),
                 );
                 let mut folder = format!(
                     "{}\\",
@@ -1397,7 +1449,7 @@ impl FileInfo {
                 };
                 let later = winui::button(
                     ui,
-                    r(o, later_at.0, 206.0 + dy, later_at.1, 21.0),
+                    r(o, later_at.0, 206.0 + dy, later_at.1, button_height),
                     "Download Later",
                     later_kind,
                     false,
@@ -1406,7 +1458,7 @@ impl FileInfo {
                 let later = winui::why_disabled(later, blocked.is_some(), blocked.unwrap_or(""));
                 let start = winui::button(
                     ui,
-                    r(o, start_at.0, 206.0 + dy, start_at.1, 21.0),
+                    r(o, start_at.0, 206.0 + dy, start_at.1, button_height),
                     "Start Download",
                     start_kind,
                     true,
@@ -1415,7 +1467,7 @@ impl FileInfo {
                 let start = winui::why_disabled(start, blocked.is_some(), blocked.unwrap_or(""));
                 let cancel = winui::button(
                     ui,
-                    r(o, cancel_at.0, 206.0 + dy, cancel_at.1, 21.0),
+                    r(o, cancel_at.0, 206.0 + dy, cancel_at.1, button_height),
                     "Cancel",
                     ButtonKind::Normal,
                     false,
@@ -1556,31 +1608,27 @@ impl Complete {
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
         let id = format!("complete-{}", self.id);
         self.seen |= notice_seen(ctx, &id);
+        let workspace = crate::theme::current().workspace;
+        let (width, height) = if workspace {
+            (525.0, 262.0)
+        } else {
+            (455.0, 215.0)
+        };
+        let (url_y, path_y, action_y, checkbox_y) = if workspace {
+            (96.0, 145.0, 197.0, 238.0)
+        } else {
+            (72.0, 117.0, 157.0, 191.0)
+        };
         notice(
             ctx,
             &id,
             "Download complete",
-            [455.0, 215.0],
+            [width, height],
             true,
             winui::BG(),
             !self.seen,
             |ui, o| {
                 let p = ui.painter().clone();
-                // The system's open folder (IDM shows one here): the shared file icons'.
-                crate::fileicons::paint_at(
-                    ui,
-                    &p,
-                    crate::fileicons::Kind::FolderOpen,
-                    o + vec2(10.0, 11.0),
-                    32.0,
-                );
-                winui::text(
-                    &p,
-                    o.x + 51.0,
-                    o.y + 21.0,
-                    crate::i18n::t("Download complete"),
-                    winui::TEXT(),
-                );
                 let line = crate::i18n::fmt(
                     crate::i18n::t("Downloaded {size} ({bytes} Bytes)"),
                     &[
@@ -1588,18 +1636,45 @@ impl Complete {
                         ("bytes", &crate::i18n::integer(self.size)),
                     ],
                 );
-                winui::text(&p, o.x + 51.0, o.y + 34.0, &line, winui::TEXT());
+                if workspace {
+                    crate::workspace::completion_header(
+                        ui,
+                        egui::Rect::from_min_size(o + vec2(11.0, 10.0), vec2(width - 22.0, 48.0)),
+                        &line,
+                    );
+                    winui::etched_h(&p, o.x + 11.0, o.y + 72.0, width - 22.0);
+                    crate::workspace::dialog_footer(
+                        &p,
+                        egui::Rect::from_min_max(o + vec2(0.0, 186.0), o + vec2(width, height)),
+                    );
+                } else {
+                    crate::fileicons::paint_at(
+                        ui,
+                        &p,
+                        crate::fileicons::Kind::FolderOpen,
+                        o + vec2(10.0, 11.0),
+                        32.0,
+                    );
+                    winui::text(
+                        &p,
+                        o.x + 51.0,
+                        o.y + 21.0,
+                        crate::i18n::t("Download complete"),
+                        winui::TEXT(),
+                    );
+                    winui::text(&p, o.x + 51.0, o.y + 34.0, &line, winui::TEXT());
+                }
                 // What didn't come with it (a video's subtitles the site refused), shortened to
                 // the window and whole on hover.
                 if !self.notices.is_empty() {
                     winui::fit(
                         ui,
                         &p,
-                        o.x + 51.0,
-                        o.y + 52.0,
+                        o.x + if workspace { 66.0 } else { 51.0 },
+                        o.y + if workspace { 66.0 } else { 52.0 },
                         &self.notices.join(" "),
                         winui::ERROR(),
-                        o.x + 444.0,
+                        o.x + width - 11.0,
                         ("complete-notice", self.id),
                     );
                 }
@@ -1607,14 +1682,20 @@ impl Complete {
                 winui::text(
                     &p,
                     o.x + 11.0,
-                    o.y + 72.0,
+                    o.y + url_y,
                     crate::i18n::t("Address"),
                     winui::TEXT(),
                 );
                 // Read-only and copyable (an editable copy let typing seem to work, then reverted).
                 winui::readonly_field(
                     ui,
-                    r(o, 11.0, 78.0, 434.0, 23.0),
+                    r(
+                        o,
+                        11.0,
+                        url_y + 6.0,
+                        width - 21.0,
+                        if workspace { 27.0 } else { 23.0 },
+                    ),
                     &self.url,
                     winui::BG(),
                     true,
@@ -1623,13 +1704,19 @@ impl Complete {
                 winui::text(
                     &p,
                     o.x + 11.0,
-                    o.y + 117.0,
+                    o.y + path_y,
                     crate::i18n::t("The file saved as"),
                     winui::TEXT(),
                 );
                 winui::readonly_field(
                     ui,
-                    r(o, 11.0, 124.0, 434.0, 23.0),
+                    r(
+                        o,
+                        11.0,
+                        path_y + 7.0,
+                        width - 21.0,
+                        if workspace { 27.0 } else { 23.0 },
+                    ),
                     &display_path(&self.path),
                     winui::BG(),
                     true,
@@ -1637,7 +1724,14 @@ impl Complete {
                 );
 
                 let btn = |ui: &mut Ui, (x, w): (f32, f32), label: &str, kind| {
-                    winui::button(ui, r(o, x, 157.0, w, 21.0), label, kind, false, None)
+                    winui::button(
+                        ui,
+                        r(o, x, action_y, w, if workspace { 28.0 } else { 21.0 }),
+                        label,
+                        kind,
+                        false,
+                        None,
+                    )
                 };
                 // As wide as their labels in this language (#192): a longer one pushes those
                 // after it right, Close last at the window's edge.
@@ -1647,10 +1741,10 @@ impl Complete {
                         ("Open", 12.0, 90.0),
                         ("Open with...", 115.0, 90.0),
                         ("Open folder", 219.0, 90.0),
-                        ("Close", 354.0, 90.0),
+                        ("Close", width - 101.0, 90.0),
                     ],
                     13.0,
-                    444.0,
+                    width - 11.0,
                     200.0,
                 )[..] else {
                     unreachable!("four buttons")
@@ -1661,12 +1755,13 @@ impl Complete {
                 let folder = btn(ui, folder_at, "Open folder", ButtonKind::Normal);
                 // i18n: verb: closes this window
                 let close = btn(ui, close_at, "Close", ButtonKind::Normal);
-                winui::checkbox(
+                winui::checkbox_until(
                     ui,
-                    o + vec2(24.0, 191.0),
+                    o + vec2(24.0, checkbox_y),
                     &mut self.dont_show,
                     "Don't show this dialog again",
                     true,
+                    Some(o.x + width - 52.0),
                 );
 
                 // Drag handle: white box with a 1 px #828790 border; drag it to drop the file into
@@ -1675,7 +1770,7 @@ impl Complete {
                 // yet, so the handle isn't shown (Open folder is the way there).
                 #[cfg(windows)]
                 {
-                    let handle = r(o, 414.0, 187.0, 27.0, 20.0);
+                    let handle = r(o, width - 41.0, checkbox_y - 4.0, 27.0, 20.0);
                     let grip = ui
                         .interact(
                             handle,

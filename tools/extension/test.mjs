@@ -231,7 +231,7 @@ async function fakeFetch(url, opts) {
 const complaints = [];
 const quietConsole = { ...console, error: (...a) => complaints.push(["error", ...a]), warn: (...a) => complaints.push(["warn", ...a]) };
 
-function load(api, firefox) {
+function load(api, firefox, clock = Date) {
   const ctx = {
     fetch: fakeFetch,
     navigator: { userAgent: "UA", userAgentData: { brands: [{ brand: "Chromium" }, { brand: "Brave" }] } },
@@ -239,6 +239,7 @@ function load(api, firefox) {
     URL,
     URLSearchParams,
     TextDecoder,
+    Date: clock,
     setTimeout,
     clearTimeout,
     Promise,
@@ -618,6 +619,38 @@ const ok = (what) => {
     "another site's address is ignored",
   );
   assert.equal(await ask({ type: "panel" }, "https://x.test/", { id: "someone-else", url: "https://x.test/", tab: {} }), undefined);
+}
+// Theme refresh is shared between frames while their individual panel permissions stay cached.
+{
+  const { api, calls, listeners } = fakeApi({ firefox: false });
+  let theme = "workspace-deep-blue";
+  let now = Date.now();
+  class Clock extends Date {
+    static now() { return now; }
+  }
+  const send = api.runtime.sendNativeMessage;
+  api.runtime.sendNativeMessage = async (name, message) => {
+    const reply = await send(name, message);
+    return message.panel || message.panelTheme ? { ...reply, panelTheme: theme } : reply;
+  };
+  load(api, false, Clock);
+  const ask = (type, url = "https://tube.test/one") => new Promise((resolve) => {
+    listeners.message({ type }, { id: "ours", url, tab: {} }, (reply) => resolve(JSON.parse(JSON.stringify(reply))));
+  });
+  assert.deepEqual(await ask("panel"), { on: true, theme });
+  theme = "workspace-graphite-mint";
+  assert.deepEqual(await ask("panel-theme"), { theme: "workspace-deep-blue" });
+  now += 4500;
+  assert.deepEqual(await Promise.all([ask("panel-theme"), ask("panel-theme", "https://another.test/video")]), [{ theme }, { theme }]);
+  assert.deepEqual(await ask("panel"), { on: true, theme });
+  assert.equal(natives(calls).filter((message) => message.panel).length, 1);
+  const reads = natives(calls).filter((message) => message.panelTheme);
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].url, undefined);
+  theme = "default";
+  now += 4500;
+  assert.deepEqual(await ask("panel-theme"), { theme: "default" });
+  ok("video panel: live desktop theme refresh, shared across frames without a page address");
 }
 // A player playing a stream (HLS) from a blob: the button sends the manifest its frame loaded
 // first; the tab going elsewhere forgets it.
@@ -1598,7 +1631,7 @@ const popupState = (listeners) =>
 // ("site-access"), and a popup text for each.
 {
   const rust = readFileSync(new URL("../../crates/ipc/src/capture.rs", import.meta.url), "utf8");
-  const body = /pub fn code\(self\)[\s\S]*?\n    \}\n/.exec(rust)[0];
+  const body = /pub fn code\(self\)[\s\S]*?\r?\n    \}\r?\n/.exec(rust)[0];
   const codes = [...body.matchAll(/=> "([a-z-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(codes, ["integration-off", "browser", "file-type", "site", "address", "small"]);
   const en = JSON.parse(readFileSync(new URL("../../extension/_locales/en/messages.json", import.meta.url), "utf8"));
